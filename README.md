@@ -145,3 +145,7 @@ a Git remote. It needs a signed-in `claude` CLI and makes ten requests using you
 To release, set `Current` in [`version.go`](internal/version/version.go) and push the matching
 tag, such as `v0.3.0`. Raise the minor version whenever an older build would read new records
 differently, because that is what triggers the warning to update.
+
+## License
+
+Pandemonium is available under the [MIT License](LICENSE).
