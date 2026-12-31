@@ -1,0 +1,56 @@
+name: Test
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: go vet ./...
+      - run: go test ./...
+      - name: Install from a local release
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory dist | Out-Null
+          go build -o dist/pandemonium_windows_amd64.exe .
+          $hash = (Get-FileHash dist/pandemonium_windows_amd64.exe).Hash.ToLower()
+          "$hash  pandemonium_windows_amd64.exe" | Set-Content dist/checksums.txt
+          $server = Start-Process python -ArgumentList '-m', 'http.server', '8123', '--bind', '127.0.0.1', '--directory', 'dist' -PassThru
+          $env:PANDEMONIUM_DOWNLOAD = 'http://127.0.0.1:8123'
+          # The server can take a while to start on a busy machine.
+          curl.exe -fsS --retry 60 --retry-delay 1 --retry-connrefused -o NUL "$env:PANDEMONIUM_DOWNLOAD/checksums.txt"
+          $user = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment', $true)
+          $user.SetValue('Path', '%USERPROFILE%\before', 'ExpandString')
+          Get-Content -Raw install.ps1 | Invoke-Expression
+          $path = $user.GetValue('Path', '', 'DoNotExpandEnvironmentNames')
+          if ($path -notlike '%USERPROFILE%\before;*\pandemonium') { throw "The PATH became $path" }
+          $program = "$env:LOCALAPPDATA\Programs\pandemonium\pandemonium.exe"
+          & $program update
+          # Every session keeps running the version it started with while newer ones are installed.
+          $sessions = foreach ($round in 1..4) {
+            $start = [System.Diagnostics.ProcessStartInfo]::new($program, 'mcp')
+            $start.RedirectStandardInput = $true
+            $start.UseShellExecute = $false
+            $session = [System.Diagnostics.Process]::Start($start)
+            [IO.File]::AppendAllText("$pwd/dist/pandemonium_windows_amd64.exe", "$round")
+            $hash = (Get-FileHash dist/pandemonium_windows_amd64.exe).Hash
+            "$($hash.ToLower())  pandemonium_windows_amd64.exe" | Set-Content dist/checksums.txt
+            if ($round % 2) { & $program update | Out-Host } else { Get-Content -Raw install.ps1 | Invoke-Expression | Out-Host }
+            if ((Get-FileHash $program).Hash -ne $hash) { throw "Round $round did not install the new version" }
+            $session
+          }
+          if ($sessions.HasExited -contains $true) { throw 'A session ended early, so this proved nothing' }
+          $sessions | Stop-Process
+          Stop-Process $server.Id
