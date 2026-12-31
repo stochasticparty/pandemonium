@@ -1,0 +1,263 @@
+PANDEMONIUM(1)             General Commands Manual             PANDEMONIUM(1)
+
+NAME
+       pandemonium - share plans, questions, and decisions between developers
+       and their coding agents
+
+SYNOPSIS
+       pandemonium init [project]
+       pandemonium status
+       pandemonium answer question-id answer...
+       pandemonium read [pattern]
+       pandemonium operation [json]
+       pandemonium mcp
+       pandemonium update
+       pandemonium version
+
+DESCRIPTION
+       pandemonium maintains an intent space: a set of records in which the
+       members of a team, and the coding agents acting for them, announce
+       what they are about to do, ask one another questions, and record the
+       answers.  The space belongs to a Git repository and is stored in the
+       repository's remote.  There is no server.
+
+       In normal use, a developer runs pandemonium directly only once, to
+       execute the init command.  Thereafter, the developer's agent performs
+       the operations described below, using the Model Context Protocol
+       (MCP).
+
+   Commands
+       init [project]
+              Create an intent space for the repository, and publish it to the
+              remote.  If the remote already has a space, then join that space
+              instead; in this case, project is ignored.  If project is
+              omitted, the name of the top-level directory of the repository
+              is used.
+
+              If the repository has a remote that cannot be reached, then this
+              command fails, since the team may already have a space.
+
+              On success, the commands that connect a coding agent are
+              displayed.  This command fails if it is executed from the shell
+              of an agent (see ENVIRONMENT), since it publishes to the remote.
+
+       status Display the plans that are under way or not yet merged, followed
+              by the questions that await a decision by the caller.
+
+       answer question-id answer...
+              Answer the question identified by question-id.  The remaining
+              arguments are joined with spaces to form the answer.  An answer
+              given by a developer is a decision.  Answering a question again
+              replaces the earlier decision.
+
+       read [pattern]
+              Write the records of the space to standard output as a JSON
+              array.  If pattern is specified, it must be a JSON object; only
+              records whose members equal all of the members of pattern are
+              displayed.  Reading never removes a record.
+
+       mcp    Run an MCP server on standard input and standard output.  This
+              command is intended to be started by a coding agent.  Everything
+              done through the server is recorded as the work of the agent.
+
+       update Replace the program with the latest release.  The release is
+              verified against its published checksum before anything is
+              changed.  Agent sessions that are already running continue to
+              use the old version.
+
+       version
+              Display the version number.
+
+   Operations
+       The following operations are the ones that are available to agents.
+       Each can also be executed as a command.  The json argument is an object
+       containing the members shown; members in square brackets are optional.
+       The result is written to standard output as JSON.
+
+       start_work goal touches [branch]
+              Announce a plan, and return all other plans that are still live.
+              goal is a string describing the desired outcome.  touches is an
+              array of the pathnames and interfaces that the work is expected
+              to change or rely on.  A plan that touches the same things is
+              flagged in the result, but plans that are not flagged are
+              returned as well.
+
+              If branch is omitted, the branch that is currently checked out
+              is used, unless that is the default branch.
+
+       update_work work [goal] [touches] [branch] [status]
+              Revise the plan whose ID is work.  status is one of the
+              following:
+
+              active    The work is under way.  This is the initial status.
+
+              done      The work is finished.  If the plan has a branch, then
+                        it is displayed as "Done, not merged" until that
+                        branch reaches the default branch of the remote.
+                        Otherwise, the plan is closed immediately.
+
+              merged    The work has reached the default branch.  It is
+                        normally unnecessary to specify this value, since
+                        merges are detected automatically.  (But see BUGS.)
+
+              dropped   The work will not go ahead.
+
+              Specifying only work confirms that the plan still holds after a
+              decision that affects it.
+
+       list_work [all]
+              Return the team and the live plans, with their questions.  If
+              all is true, then plans that were merged, dropped, or otherwise
+              closed are included.
+
+       ask to message [work] [audience] [about]
+              Ask a question of the developer whose ID is to.  audience is
+              either "agent" (the default), meaning that the developer's agent
+              may reply, or "developer", meaning that only a decision by the
+              developer settles the question.  work is the ID of the caller's
+              own plan, and about is the ID of the plan being asked about.  An
+              agent must specify work; a developer must specify at least one
+              of the two.
+
+       answer question message [relay]
+              Answer a question.  If relay is true, then message is a decision
+              that the developer gave to the agent, and it is recorded as
+              such.  An agent should never set relay for a view of its own.
+
+       escalate question message
+              Mark a question that was put to the calling agent as one that
+              its developer must decide.  message supplies the context and the
+              options.  Only an agent can perform this operation.
+
+       check_inbox [seen] [wait]
+              Return the questions to be answered, the answers received, and
+              the plans that overlap those of the caller.  An update is
+              returned each time, until its ID is included in the array seen.
+              If there is nothing to report, wait for up to wait seconds; the
+              maximum is 25, and the default is 0.
+
+OPTIONS
+       --help Display this manual page, and exit.  This option is recognized
+              after any command, in which case the command is not executed.
+
+       -h     Display a brief summary of the commands, and exit.
+
+       --version, -v
+              Display the version number, and exit.
+
+EXIT STATUS
+       0      Success.
+
+       1      An error occurred.  A message is written to standard error.
+
+       Note that being unable to reach the remote is not an error.  In that
+       case, the records are saved in the local repository, the result says so,
+       and the records are shared by the next command that reaches the remote.
+
+ENVIRONMENT
+       PANDEMONIUM_REPO
+              The directory of the repository to use.  The default is the
+              current working directory.
+
+       PANDEMONIUM_AGENT
+              If set to a nonempty string, commands are recorded as the work of
+              the agent with this name, rather than of the developer.
+
+       CLAUDECODE
+              Set by Claude Code in the shells that it starts.  If this
+              variable is nonempty and PANDEMONIUM_AGENT is not, commands are
+              recorded as the work of the agent "Claude".
+
+       PANDEMONIUM_DOWNLOAD
+              The URL from which update obtains releases.
+
+FILES
+       refs/pandemonium/space
+              The Git reference that holds the space, both in the local
+              repository and in the remote.  Each record is an immutable file
+              named after a hash of its content.
+
+       $GIT_COMMON_DIR/pandemonium/seen-*.json
+              The updates that have been read on this machine.  These files are
+              not shared.  Removing them is harmless: the updates are simply
+              returned again.
+
+       The following git-config(1) variables are consulted:
+
+       user.name
+              The name of the developer.  This variable must be set.
+
+       pandemonium.id
+              The ID of the developer.  By default, it is derived from
+              user.name.  It must be set if two developers have the same name,
+              or if no ID can be derived from the name.
+
+       pandemonium.remote
+              The remote that holds the space.  The default is origin, if it
+              exists, and otherwise the first remote.
+
+NOTES
+       Records are only ever added, so merging two copies of a space consists
+       of taking the union of their records.  Consequently, a space never has
+       merge conflicts, and copies holding the same records always display the
+       same state, regardless of the order in which the records arrived.
+
+       If two agents announce plans at the same time, the remote accepts only
+       one of the updates.  The other agent then merges and tries again, and so
+       is certain to see the first plan.
+
+       pandemonium does not modify the branches, the index, or the working tree
+       of the project; it does not run the project's hooks; and it does not
+       move remote-tracking branches such as origin/main.
+
+       Each record includes the version of the program that wrote it.  If a
+       record was written by a newer version, a warning is displayed.  Records
+       that this version does not understand are preserved, but otherwise
+       ignored.
+
+       pandemonium requires git(1) version 2.31 or later.  Detecting squash
+       merges requires version 2.38 or later.
+
+CAVEATS
+       Anyone who can read the repository can read the space, and records
+       cannot be removed individually.  Do not place secrets in them.
+
+       Identities are not verified.  Anyone with permission to push to the
+       remote could write a record in the name of someone else, and an agent
+       that sets relay is taken at its word.
+
+BUGS
+       A plan does not reserve anything.  Two agents that are not connected to
+       the remote can start the same work, and will discover this only when
+       they next exchange records.
+
+       A squash merge is not detected if the same lines are changed again on
+       the default branch before any copy of the space has noticed the merge.
+       Nor is a merge that took place before the work was marked as done, if
+       it was a fast-forward, or if the branch has no commit that is newer
+       than the plan.  In these cases, set the status to merged by hand.
+
+EXAMPLES
+       Create a space for the repository in the current directory:
+
+           $ pandemonium init Atlas
+
+       Announce a plan:
+
+           $ pandemonium start_work '{"goal": "Show a retry countdown",
+                 "touches": ["src/checkout", "retryAfter"]}'
+
+       Decide a question whose ID was displayed by the status command:
+
+           $ pandemonium answer 1f0c9a52be77d316 Keep it in seconds
+
+       List every answer that was ever given:
+
+           $ pandemonium read '{"type": "answer"}'
+
+SEE ALSO
+       git(1), git-config(1), git-merge-tree(1)
+
+       https://github.com/stochasticparty/pandemonium
+
+Pandemonium VERSION                                            PANDEMONIUM(1)
