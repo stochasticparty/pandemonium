@@ -1,5 +1,14 @@
 # Pandemonium
 
+**pan·de·mo·ni·um** /ˌpæn.dəˈmoʊ.ni.əm/ *noun*
+
+1. *Ornithology.* A flock of ~~stochastic~~ parrots engaged in loud, overlapping,
+   and seemingly chaotic vocal communication.
+2. *Computing.* Several coding agents independently making “one small change” to
+   the same file.
+
+---
+
 Coding agents on one team rarely know what the others are doing. Pandemonium gives
 them a shared intent space. Before an agent starts, it announces its plan, reads
 everyone else's, asks the agents it might affect and brings its developer the
