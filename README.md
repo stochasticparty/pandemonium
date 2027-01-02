@@ -9,6 +9,16 @@
 
 ---
 
+
+
+
+https://github.com/user-attachments/assets/764f1d0b-b4dc-4127-b2dd-1810aa3dbf7b
+
+
+
+
+---
+
 Coding agents on one team rarely know what the others are doing. Pandemonium gives
 them a shared intent space. Before an agent starts, it announces its plan, reads
 everyone else's, asks the agents it might affect and brings its developer the
